@@ -120,6 +120,38 @@ class LinePainter extends GraphicItemPainter {
     }
 }
 
+class CurvePainter extends GraphicItemPainter {
+    classes = [board_items.GrCurve, board_items.FpCurve];
+
+    layers_for(item: board_items.GrCurve | board_items.FpCurve) {
+        return [item.layer];
+    }
+
+    paint(layer: ViewLayer, item: board_items.GrCurve | board_items.FpCurve) {
+        if (this.filter_net) return;
+        if (!item.pts || item.pts.length < 4) return;
+
+        const [p0, p1, p2, p3] = item.pts;
+        const polyline: Vec2[] = [];
+        const segments = 32;
+
+        for (let i = 0; i <= segments; i++) {
+            const t = i / segments;
+            const mt = 1 - t;
+            const mt2 = mt * mt;
+            const mt3 = mt2 * mt;
+            const t2 = t * t;
+            const t3 = t2 * t;
+
+            const x = mt3 * p0!.x + 3 * mt2 * t * p1!.x + 3 * mt * t2 * p2!.x + t3 * p3!.x;
+            const y = mt3 * p0!.y + 3 * mt2 * t * p1!.y + 3 * mt * t2 * p2!.y + t3 * p3!.y;
+            polyline.push(new Vec2(x, y));
+        }
+
+        this.styled_line(polyline, item.width, layer.color, item.stroke_params);
+    }
+}
+
 class RectPainter extends GraphicItemPainter {
     classes = [board_items.GrRect, board_items.FpRect];
 
@@ -1226,6 +1258,7 @@ export class BoardPainter extends DocumentPainter {
             new FpTextPainter(this, gfx),
             new PropertyTextPainter(this, gfx),
             new DimensionPainter(this, gfx),
+            new CurvePainter(this, gfx),
         ];
     }
 
