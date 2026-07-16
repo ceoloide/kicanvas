@@ -30,7 +30,8 @@ export type Drawing =
     | GrPoly
     | GrRect
     | GrText
-    | Dimension;
+    | Dimension
+    | GrCurve;
 
 export class KicadPCB {
     project?: Project;
@@ -101,6 +102,7 @@ export class KicadPCB {
                 P.collection("drawings", "gr_poly", T.item(GrPoly, this)),
                 P.collection("drawings", "gr_rect", T.item(GrRect, this)),
                 P.collection("drawings", "gr_text", T.item(GrText, this)),
+                P.collection("drawings", "gr_curve", T.item(GrCurve, this)),
                 P.collection("groups", "group", T.item(Group)),
                 P.pair("embedded_fonts", T.boolean),
                 P.list("embedded_files", T.item(EmbeddedFile)),
@@ -930,6 +932,7 @@ export class Footprint implements HasUniqueID {
                 P.collection("drawings", "fp_poly", T.item(FpPoly, this)),
                 P.collection("drawings", "fp_rect", T.item(FpRect, this)),
                 P.collection("drawings", "fp_text", T.item(FpText, this)),
+                P.collection("drawings", "fp_curve", T.item(FpCurve, this)),
                 P.collection("zones", "zone", T.item(Zone, this)),
                 P.collection("models", "model", T.item(Model)),
                 P.collection("pads", "pad", T.item(Pad, this)),
@@ -1167,6 +1170,51 @@ class GraphicItem implements HasUniqueID, HasStrokeParams {
     get bbox() {
         return new BBox(0, 0, 0, 0);
     }
+}
+
+export class Curve extends GraphicItem {
+    static expr_start = "unset";
+
+    pts: Vec2[];
+    width: number;
+
+    constructor(
+        expr: Parseable,
+        public override parent?: Footprint | KicadPCB,
+    ) {
+        super();
+
+        const static_this = this.constructor as typeof Curve;
+
+        Object.assign(
+            this,
+            parse_expr(
+                expr,
+                P.start(static_this.expr_start),
+                P.atom("locked"),
+                P.pair("layer", T.string),
+                P.list("pts", T.vec2),
+                P.pair("width", T.number),
+                P.pair("uuid", T.string),
+                P.pair("tstamp", T.string),
+                P.item("stroke", Stroke),
+            ),
+        );
+
+        this.width ??= this.stroke?.width || 0;
+    }
+
+    override get bbox() {
+        return BBox.from_points(this.pts);
+    }
+}
+
+export class GrCurve extends Curve {
+    static override expr_start = "gr_curve";
+}
+
+export class FpCurve extends Curve {
+    static override expr_start = "fp_curve";
 }
 
 export class Line extends GraphicItem {
@@ -1649,7 +1697,7 @@ export class Pad implements HasUniqueID, HasNetInfo {
     drill: PadDrill;
     net: Net;
     options: PadOptions;
-    primitives: (GrLine | GrCircle | GrArc | GrRect | GrPoly)[];
+    primitives: (GrLine | GrCircle | GrArc | GrRect | GrPoly | GrCurve)[];
     uuid?: string;
     tstamp?: string;
     remove_unused_layers: boolean = false;
@@ -1706,6 +1754,7 @@ export class Pad implements HasUniqueID, HasNetInfo {
                     P.collection("items", "gr_arc", T.item(GrArc, this)),
                     P.collection("items", "gr_rect", T.item(GrRect, this)),
                     P.collection("items", "gr_poly", T.item(GrPoly, this)),
+                    P.collection("items", "gr_curve", T.item(GrCurve, this)),
                 );
                 return (parsed as { items: any[] })?.["items"];
             }),

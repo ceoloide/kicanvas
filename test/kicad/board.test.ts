@@ -338,6 +338,40 @@ suite("kicad.board.KicadPCB(): board parsing", function () {
         });
     });
 
+    test("with gr_curve and fp_curve", function () {
+        const curve_pcb_src = `(kicad_pcb (version 20211014)
+          (general (thickness 1.6))
+          (paper "A4")
+          (layers (0 "F.Cu" signal) (44 "Edge.Cuts" user))
+          (gr_curve (pts (xy 10 20) (xy 15 25) (xy 18 28) (xy 30 40)) (stroke (width 0.15) (type solid)) (layer "Edge.Cuts") (tstamp "uuid-1"))
+          (footprint "Test_Footprint" (layer "F.Cu") (tstamp "uuid-2")
+            (fp_curve (pts (xy 0 0) (xy 1 1) (xy 2 2) (xy 3 3)) (stroke (width 0.1) (type solid)) (layer "F.Fab") (tstamp "uuid-3"))
+          )
+        )`;
+
+        const pcb = new board.KicadPCB("curve.kicad_pcb", curve_pcb_src);
+
+        assert.equal(pcb.drawings.length, 1);
+        const gr_curve = pcb.drawings[0] as board.GrCurve;
+        assert(gr_curve instanceof board.GrCurve);
+        assert.equal(gr_curve.layer, "Edge.Cuts");
+        assert.equal(gr_curve.width, 0.15);
+        assert.equal(gr_curve.pts.length, 4);
+        assert.closeTo(gr_curve.pts[0]!.x, 10, 1e-6);
+        assert.closeTo(gr_curve.pts[3]!.y, 40, 1e-6);
+
+        assert.equal(pcb.footprints.length, 1);
+        const footprint = pcb.footprints[0]!;
+        assert.equal(footprint.drawings.length, 1);
+        const fp_curve = footprint.drawings[0] as board.FpCurve;
+        assert(fp_curve instanceof board.FpCurve);
+        assert.equal(fp_curve.layer, "F.Fab");
+        assert.equal(fp_curve.width, 0.1);
+        assert.equal(fp_curve.pts.length, 4);
+        assert.closeTo(fp_curve.pts[0]!.x, 0, 1e-6);
+        assert.closeTo(fp_curve.pts[3]!.y, 3, 1e-6);
+    });
+
     test("with locked fp_text", function () {
         const pcb = new board.KicadPCB(
             "footprint-text-locked.kicad_pcb",
