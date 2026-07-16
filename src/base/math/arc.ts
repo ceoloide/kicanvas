@@ -244,10 +244,34 @@ export class Arc {
 function arc_center_from_three_points(start: Vec2, mid: Vec2, end: Vec2): Vec2 {
     const sqrt_1_2 = Math.SQRT1_2;
     const center = new Vec2(0, 0);
+
+    // Fix 1: Proper coordinate value equality checks instead of reference comparison
+    if (start.equals(mid) || mid.equals(end)) {
+        center.x = (start.x + end.x) / 2.0;
+        center.y = (start.y + end.y) / 2.0;
+        return center;
+    }
+
+    if (start.equals(end)) {
+        // This is a special case for a 360 degrees arc.
+        // In this case, the center is halfway between the midpoint and either end point
+        center.x = (start.x + mid.x) / 2.0;
+        center.y = (start.y + mid.y) / 2.0;
+        return center;
+    }
+
     const y_delta_21 = mid.y - start.y;
     let x_delta_21 = mid.x - start.x;
     const y_delta_32 = end.y - mid.y;
     let x_delta_32 = end.x - mid.x;
+
+    // Fix 2: Check for collinearity (cross product near zero)
+    const cross = x_delta_21 * y_delta_32 - y_delta_21 * x_delta_32;
+    if (Math.abs(cross) < 1e-7) {
+        center.x = (start.x + end.x) / 2.0;
+        center.y = (start.y + end.y) / 2.0;
+        return center;
+    }
 
     // This is a special case for mid as the half-way point when aSlope = 0 and bSlope = inf
     // or the other way around.  In that case, the center lies in a straight line between
@@ -271,25 +295,23 @@ function arc_center_from_three_points(start: Vec2, mid: Vec2, end: Vec2): Vec2 {
     let slope_a = y_delta_21 / x_delta_21;
     let slope_b = y_delta_32 / x_delta_32;
 
+    // Guard: ensure slopes are finite
+    if (isNaN(slope_a) || isNaN(slope_b) || !isFinite(slope_a) || !isFinite(slope_b)) {
+        center.x = (start.x + end.x) / 2.0;
+        center.y = (start.y + end.y) / 2.0;
+        return center;
+    }
+
     const d_slope_a =
         slope_a * new Vec2(0.5 / y_delta_21, 0.5 / x_delta_21).magnitude;
     const d_slope_b =
         slope_b * new Vec2(0.5 / y_delta_32, 0.5 / x_delta_32).magnitude;
 
-    if (slope_a == slope_b) {
-        if (start == end) {
-            // This is a special case for a 360 degrees arc.  In this case, the center is halfway between
-            // the midpoint and either end point
-            center.x = (start.x + mid.x) / 2.0;
-            center.y = (start.y + mid.y) / 2.0;
-            return center;
-        } else {
-            // If the points are colinear, the center is at infinity, so offset
-            // the slope by a minimal amount
-            // Warning: This will induce a small error in the center location
-            slope_a += Number.EPSILON;
-            slope_b -= Number.EPSILON;
-        }
+    // Guard: check for intermediate NaN / Infinity
+    if (isNaN(d_slope_a) || isNaN(d_slope_b) || !isFinite(d_slope_a) || !isFinite(d_slope_b)) {
+        center.x = (start.x + end.x) / 2.0;
+        center.y = (start.y + end.y) / 2.0;
+        return center;
     }
 
     // Prevent divide by zero error
@@ -331,6 +353,14 @@ function arc_center_from_three_points(start: Vec2, mid: Vec2, end: Vec2): Vec2 {
         );
 
     const twice_b_a_slope_diff = 2 * (slope_b - slope_a);
+
+    // Fix 3: Avoid division by a near-zero twice_b_a_slope_diff
+    if (Math.abs(twice_b_a_slope_diff) < 1e-12) {
+        center.x = (start.x + end.x) / 2.0;
+        center.y = (start.y + end.y) / 2.0;
+        return center;
+    }
+
     const d_twice_b_a_slope_diff =
         2 * Math.sqrt(d_slope_b * d_slope_b + d_slope_a * d_slope_a);
 
@@ -374,6 +404,20 @@ function arc_center_from_three_points(start: Vec2, mid: Vec2, end: Vec2): Vec2 {
     const d_center_y = Math.sqrt(
         d_center_first_term_y * d_center_first_term_y + 1.0 / 8.0,
     );
+
+    // Fix 4: Final sanity check before returning center coordinates or using them in Math.floor
+    if (
+        isNaN(center_x) ||
+        isNaN(center_y) ||
+        !isFinite(center_x) ||
+        !isFinite(center_y) ||
+        isNaN(d_center_x) ||
+        isNaN(d_center_y)
+    ) {
+        center.x = (start.x + end.x) / 2.0;
+        center.y = (start.y + end.y) / 2.0;
+        return center;
+    }
 
     const rounded_100_center_x = Math.floor((center_x + 50.0) / 100.0) * 100.0;
     const rounded_100_center_y = Math.floor((center_y + 50.0) / 100.0) * 100.0;
